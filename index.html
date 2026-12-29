@@ -828,6 +828,7 @@
 
     .hidden { display: none !important; }
     .upload-btn, .puzzle-upload-inline { display: none !important; }
+    .site-footer button { display: none !important; }
   </style>
 </head>
 <body>
@@ -982,23 +983,23 @@
             <button type="button" class="ink-button" onclick="resetLetterForm()">다른 편지도 남기기</button>
           </div>
 
-          <form id="letterForm" class="writing-paper" onsubmit="submitLetter(event)">
+          <form id="letterForm" class="writing-paper" action="https://formspree.io/f/mjyrllle" method="POST" onsubmit="submitLetter(event)">
             <label for="sender">보내는 분</label>
-            <input id="sender" type="text" placeholder="이름 또는 별명을 적어 주세요" maxlength="100" />
+            <input id="sender" name="보내는분" type="text" placeholder="이름 또는 별명을 적어 주세요" maxlength="100" />
             <label class="anonymous-check">
               <input id="anonymous" type="checkbox" onchange="toggleAnon(this.checked)" />
               이름을 공개하지 않고 보내기
             </label>
 
             <label for="message">시찬이에게</label>
-            <textarea id="message" rows="7" placeholder="시찬아, 첫 번째 생일을 축하해."></textarea>
+            <textarea id="message" name="편지내용" rows="7" placeholder="시찬아, 첫 번째 생일을 축하해."></textarea>
 
             <div class="privacy-note">
               이 편지는 돌잔치 후 시찬이에게 전달될 예정입니다.<br />
               남겨주신 편지는 부모님만 확인할 수 있으며, 다른 방문객에게는 공개되지 않습니다.
             </div>
             <p id="formError" class="form-error hidden" role="alert"></p>
-            <button class="ink-button" type="submit">시찬이에게 편지 보내기</button>
+            <button id="submitBtn" class="ink-button" type="submit">시찬이에게 편지 보내기</button>
           </form>
         </section>
 
@@ -1021,9 +1022,8 @@
       </div>
     </main>
 
-    <footer class="site-footer">
+    <footer class="site-footer" style="justify-content:center;">
       <span>김정하 · 최윤정의 아들 김시찬</span>
-      <button type="button" onclick="openAdmin()">부모님 편지함</button>
     </footer>
   </div>
 
@@ -1035,20 +1035,6 @@
         <button type="button" onclick="closePhotoModal()">닫기</button>
       </div>
       <img id="photoModalImg" class="lightbox-img" alt="시찬이의 하루하루" />
-    </div>
-  </div>
-
-  <!-- 관리자 전용 편지함 모달 -->
-  <div id="adminModal" class="modal-backdrop" onclick="if(event.target===this) closeAdmin()">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3>부모님 편지함</h3>
-        <button type="button" onclick="closeAdmin()">닫기</button>
-      </div>
-      <p style="font-size:0.78rem;color:var(--ink-soft);margin-bottom:12px;">
-        실제 배포 시에는 Supabase Auth + RLS 정책을 연결해 관리자 로그인 후에만 열람·삭제할 수 있습니다. (현재 화면은 브라우저 로컬 저장 미리보기)
-      </p>
-      <div id="adminLettersList"></div>
     </div>
   </div>
 
@@ -1260,12 +1246,14 @@
       if (checked) input.value = '';
     }
 
-    function submitLetter(e) {
+    async function submitLetter(e) {
       e.preventDefault();
+      const form = document.getElementById('letterForm');
       const anon = document.getElementById('anonymous').checked;
       const sender = anon ? '익명' : (document.getElementById('sender').value.trim() || '소중한 분');
       const content = document.getElementById('message').value.trim();
       const err = document.getElementById('formError');
+      const btn = document.getElementById('submitBtn');
 
       if (!content) {
         err.textContent = '시찬이에게 전할 편지 내용을 적어 주세요.';
@@ -1274,18 +1262,29 @@
       }
       err.classList.add('hidden');
 
-      const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.letters) || '[]');
-      list.unshift({
-        id: Date.now(),
-        sender,
-        isAnonymous: anon,
-        content,
-        createdAt: new Date().toLocaleString('ko-KR')
-      });
-      localStorage.setItem(STORAGE_KEYS.letters, JSON.stringify(list));
+      btn.disabled = true;
+      btn.textContent = '편지를 보내는 중...';
 
-      document.getElementById('letterForm').classList.add('hidden');
-      document.getElementById('letterThanks').classList.remove('hidden');
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 보내는분: sender, 편지내용: content })
+        });
+        if (res.ok) {
+          form.classList.add('hidden');
+          document.getElementById('letterThanks').classList.remove('hidden');
+        } else {
+          err.textContent = '전송에 실패했어요. 잠시 후 다시 시도해 주세요.';
+          err.classList.remove('hidden');
+        }
+      } catch (error) {
+        err.textContent = '네트워크 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
+        err.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '시찬이에게 편지 보내기';
+      }
     }
 
     function resetLetterForm() {
